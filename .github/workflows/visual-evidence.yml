@@ -72,7 +72,20 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/media/dashboard.png docs/media/prediction.png docs/media/demo.webm
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("README.md")
+          original = p.read_text(encoding="utf-8")
+          start = "<!-- DEMO_MEDIA_START -->"
+          end = "<!-- DEMO_MEDIA_END -->"
+          left, sep, rest = original.partition(start)
+          if not sep or end not in rest:
+              raise ValueError("Demo markers missing")
+          tail = rest.split(end, 1)[1]
+          gallery = "\n![PropPredict dashboard](docs/media/dashboard.png)\n\n![Synthetic prediction result](docs/media/prediction.png)\n\n[Watch the browser demonstration](docs/media/demo.webm). These images and video use synthetic demonstration data, not actual property valuations.\n"
+          p.write_text(left + start + gallery + end + tail, encoding="utf-8")
+          PY
+          git add README.md docs/media/dashboard.png docs/media/prediction.png docs/media/demo.webm
           if ! git diff --cached --quiet; then
             git commit -m "Add browser-verified synthetic demo screenshots and recording"
             git push origin HEAD:main
