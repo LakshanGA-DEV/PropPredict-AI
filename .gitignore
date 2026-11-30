@@ -10,3 +10,19 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 *.log
+
+# Generated training outputs, local datasets and private files
+*.joblib
+*.pkl
+*.pickle
+*_best_params.json
+catboost_info/
+data/
+*.sqlite*
+*.db
+*.exe
+*.msi
+*.whl
+*.zip
+*.pem
+*.key
