@@ -19,7 +19,11 @@ The project combines a FastAPI service, region-specific feature engineering, sta
 ## Demo
 
 <!-- DEMO_MEDIA_START -->
-The [visual evidence folder](docs/media/) contains the capture instructions and, after the browser workflow succeeds, screenshots and a short demonstration recording from the actual application using synthetic data. No UI mockup is represented as a live screenshot.
+![PropPredict dashboard](docs/media/dashboard.png)
+
+![Synthetic prediction result](docs/media/prediction.png)
+
+[Watch the browser demonstration](docs/media/demo.webm). These images and video use synthetic demonstration data, not actual property valuations.
 <!-- DEMO_MEDIA_END -->
 
 ## Architecture
