@@ -1,5 +1,7 @@
 # PropPredict AI
 
+[![PropPredict CI](https://github.com/LakshanGA-DEV/PropPredict-AI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LakshanGA-DEV/PropPredict-AI/actions/workflows/ci.yml) [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 An experimental house-price estimation application for India and the United States. I built it to explore what happens when a machine learning model is turned into a usable application rather than left in a notebook.
 
 The project combines a FastAPI service, region-specific feature engineering, stacked regression models and an interactive web interface. A major part of the work was learning how to avoid data leakage, evaluate on unseen examples and communicate uncertainty instead of presenting a prediction as a guaranteed price.
@@ -16,7 +18,9 @@ The project combines a FastAPI service, region-specific feature engineering, sta
 
 ## Demo
 
+<!-- DEMO_MEDIA_START -->
 The [visual evidence folder](docs/media/) contains the capture instructions and, after the browser workflow succeeds, screenshots and a short demonstration recording from the actual application using synthetic data. No UI mockup is represented as a live screenshot.
+<!-- DEMO_MEDIA_END -->
 
 ## Architecture
 
