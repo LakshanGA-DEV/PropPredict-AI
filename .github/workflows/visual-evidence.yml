@@ -1,5 +1,8 @@
 name: PropPredict visual evidence
 on:
+  push:
+    branches: [main]
+    paths: ['scripts/capture_demo.py', '.github/workflows/visual-evidence.yml']
   workflow_dispatch:
     inputs:
       runner_cost_approval:
@@ -8,9 +11,12 @@ on:
         type: string
 permissions:
   contents: read
+concurrency:
+  group: prop-visual-evidence-main
+  cancel-in-progress: false
 jobs:
   capture:
-    if: github.ref == 'refs/heads/main' && inputs.runner_cost_approval == 'RUN'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.runner_cost_approval == 'RUN')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
