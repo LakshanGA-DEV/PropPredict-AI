@@ -1,0 +1,79 @@
+name: PropPredict visual evidence
+on:
+  workflow_dispatch:
+    inputs:
+      runner_cost_approval:
+        description: 'Type RUN to approve synthetic training and browser capture (check billing limits first)'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/main' && inputs.runner_cost_approval == 'RUN'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      PROPPREDICT_QUICK_TRAIN: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt playwright
+      - run: python -m pip check
+      - run: python -m playwright install --with-deps chromium
+      - name: Start local synthetic demo
+        run: |
+          test ! -d data
+          rm -f india_model.joblib us_model.joblib
+          python -m uvicorn api:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 180); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then exit 0; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+      - run: python tests/browser_smoke.py
+      - run: python scripts/capture_demo.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visual-evidence
+          path: |
+            docs/media/dashboard.png
+            docs/media/prediction.png
+            docs/media/demo.webm
+          if-no-files-found: error
+  publish:
+    needs: capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: visual-evidence
+          path: docs/media
+      - name: Publish only the three verified visual assets
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "Main changed during capture; rerun for the current source."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/media/dashboard.png docs/media/prediction.png docs/media/demo.webm
+          if ! git diff --cached --quiet; then
+            git commit -m "Add browser-verified synthetic demo screenshots and recording"
+            git push origin HEAD:main
+          fi
