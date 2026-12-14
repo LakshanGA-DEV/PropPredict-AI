@@ -26,3 +26,25 @@ data/
 *.zip
 *.pem
 *.key
+
+# --- Secrets and sensitive files: never commit (added with secret-guard) ---
+*.p12
+*.pfx
+*.jks
+*.ppk
+id_rsa*
+id_ed25519*
+credentials.json
+*-credentials.json
+service-account*.json
+.npmrc
+.pypirc
+.netrc
+*.tfstate
+*.tfstate.*
+.vercel/
+.netlify/
+supabase/.temp/
+*.sqlite
+*.sqlite3
+*.dmg
