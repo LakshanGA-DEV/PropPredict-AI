@@ -6,45 +6,84 @@ An experimental house-price estimation application for India and the United Stat
 
 The project combines a FastAPI service, region-specific feature engineering, stacked regression models and an interactive web interface. A major part of the work was learning how to avoid data leakage, evaluate on unseen examples and communicate uncertainty instead of presenting a prediction as a guaranteed price.
 
+> **Scope:** this is a learning prototype. The default training data is synthetic, so the results below say nothing about real-market accuracy. It is not an appraisal.
+
 ## What it does
 
-- Estimates property prices for India and the US using region-specific inputs.
-- Returns an approximate prediction interval alongside the estimate.
-- Explains contributions from the XGBoost base learner using SHAP.
-- Supports CSV batch prediction and property comparison.
-- Provides clearly labeled illustrative rent-versus-buy and growth scenarios.
-
-**Scope:** this is a learning prototype. Default training data is synthetic, so test results do not establish real-market accuracy. It is not an appraisal or a production valuation service.
+- Estimates property prices for India and the US from region-specific inputs.
+- Returns a calibrated interval (about 80% coverage target) with every estimate.
+- Explains the full stacked ensemble with SHAP, as a percentage effect for each input.
+- Warns when an input is outside what the model was trained on, such as an unknown city.
+- Supports CSV batch prediction, with downloadable example files, and property comparison.
+- Provides clearly labelled illustrative rent-versus-buy, growth and investment scenarios.
 
 ## Demo
 
-<!-- DEMO_MEDIA_START -->
 ![PropPredict dashboard](docs/media/dashboard.png)
 
 ![Synthetic prediction result](docs/media/prediction.png)
 
-[Watch the browser demonstration](docs/media/demo.webm). These images and video use synthetic demonstration data, not actual property valuations.
-<!-- DEMO_MEDIA_END -->
+[Watch the browser demonstration](docs/media/demo.webm). The images and video use synthetic demonstration data, not actual property valuations.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U["Web dashboard / CSV input"] --> A["FastAPI + Pydantic validation"]
-    A --> F["Region-specific features"]
-    F --> E["Training-time category maps"]
-    E --> M["Stacked regression"]
-    E --> Q["Quantile models"]
-    M --> C["Calibrated estimate and interval"]
-    Q --> C
-    M --> S["XGBoost base-learner SHAP"]
-    C --> U
-    S --> U
-    T["Synthetic or supplied training CSVs"] --> P["Fit / calibration / test splits"]
-    P --> M
-    P --> Q
-    P --> C
+    T["Synthetic or supplied CSV"] --> P["Fit / calibration / test split"]
+    P -->|fit rows| M["Stack: XGBoost, LightGBM, CatBoost, Random Forest, Ridge"]
+    P -->|fit rows| Q["10% and 90% quantile models"]
+    P -->|calibration rows| C["Conformal adjustment"]
+    P -->|test rows| R["Held-out metrics vs baseline"]
+    U["Dashboard or CSV upload"] --> A["FastAPI + Pydantic validation"]
+    A --> F["Shared features and category encoding"]
+    F --> M
+    F --> Q
+    M --> O["Estimate, interval, SHAP, warnings"]
+    Q --> C --> O
+    O --> U
 ```
+
+## Results on synthetic data
+
+Full training run, 5,000 synthetic rows per market: 3,200 to fit, 800 to calibrate, 1,000 held out.
+
+| Held-out measure | India | USA |
+|---|---:|---:|
+| MAPE, stacked model | 10.5% | 14.8% |
+| MAPE, baseline (area × median price per sq ft of the location) | 13.4% | 17.3% |
+| R², stacked model | 0.941 | 0.894 |
+| R², baseline | 0.911 | 0.858 |
+| Interval coverage (target 80%) | 82.4% | 79.7% |
+| Median interval width, as a share of the estimate | 44% | 52% |
+
+How to read these numbers:
+
+- The synthetic prices contain random noise that no model can predict. That noise alone gives a MAPE of about 10.4% for India and 14.5% for the US, so the models are close to the best possible score **on this generator**. Real housing data is far harder.
+- The simple baseline is close behind. On real data, the ensemble has to earn its complexity against it, so training always prints both.
+- Only the inputs that the generator uses (area, location, age, and bedrooms for India) can matter here. Small effects for the others are expected.
+
+## Run locally
+
+Python 3.11 to 3.13.
+
+```bash
+git clone https://github.com/LakshanGA-DEV/PropPredict-AI.git
+cd PropPredict-AI
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt
+python -m uvicorn api:app
+```
+
+Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) for the dashboard or [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for the API. The first start trains both models, then saves them for later starts. For a quick look with small models, use `PROPPREDICT_QUICK_TRAIN=1 python -m uvicorn api:app` instead (macOS and Linux).
+
+Everything the page needs is in the repository, so the dashboard works without internet access.
+
+**Updating from an older version?** Delete `india_model.joblib` and `us_model.joblib` once, then restart. The model format has changed.
+
+### Use your own data
+
+Put `india_houses.csv` and/or `us_houses.csv` in `data/`, delete the matching `.joblib` file and restart. Required columns are listed in the [technical notes](docs/TECHNICAL_NOTES.md#train-with-your-own-csvs).
 
 ## Technology
 
@@ -55,47 +94,41 @@ flowchart LR
 | Data | NumPy, Pandas |
 | Explainability | SHAP |
 | Frontend | HTML, JavaScript, Tailwind CSS, Chart.js |
-| Testing | unittest, Playwright, GitHub Actions |
-
-## Run locally
-
-Python 3.11–3.13 is recommended. Clone the repository, create an environment and install the dependencies.
-
-```bash
-git clone https://github.com/LakshanGA-DEV/PropPredict-AI.git
-cd PropPredict-AI
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
-PROPPREDICT_QUICK_TRAIN=1 python -m uvicorn api:app
-```
-
-Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) for the dashboard, or [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for the API. Quick training is intended only for demonstrations. For full training, stop the server, remove the locally generated quick-mode model files if appropriate, then run `python -m uvicorn api:app`. Training starts when model files are missing. Do not load model files from untrusted sources.
-
-The browser interface uses CDN-hosted Tailwind and Chart.js, so internet access may be required for full visual rendering.
+| Testing | unittest, Playwright, Ruff, GitHub Actions |
 
 ## Repository structure
 
 ```text
-api.py                    FastAPI endpoints and input validation
-feature_engineering.py    Feature transformations and encoding
-model_india.py            India training pipeline
-model_usa.py              US training pipeline
-index.html                Interactive dashboard
-tests/                    Regression and browser tests
-docs/                     Architecture, demo and technical notes
-.github/workflows/        Continuous integration
+api.py                    FastAPI endpoints, validation and warnings
+training.py               Shared training, calibration and evaluation pipeline
+model_india.py            India market definition
+model_usa.py              US market definition
+feature_engineering.py    Features, category encoding, intervals, data loading
+explain.py                SHAP explanations for the whole ensemble
+index.html, static/       Dashboard, styles, fonts and chart libraries
+tests/                    Unit, API and browser tests
+scripts/                  Demo screenshot capture
+docs/                     Technical notes and demo media
 ```
 
-## Verification and limitations
+## Tests
 
-The regression suite checks target leakage, training-only encoding, consistent inference, calibration and data consistency. [Recorded test results](TEST_RESULTS.md) describe previous runs; [GitHub Actions](https://github.com/LakshanGA-DEV/PropPredict-AI/actions) shows the status of current automated checks. See [technical notes](docs/TECHNICAL_NOTES.md) for training data requirements, API endpoints, and detailed limitations.
+```bash
+python -m pip install -r requirements-dev.txt
+ruff check .
+python -m unittest discover -s tests -v
+```
 
-The interval targets approximately 80% marginal coverage under suitable calibration assumptions; it is not a guarantee for an individual property. SHAP explains the XGBoost component, not the entire stacked ensemble. Synthetic demonstrations are not evidence of real-world predictive performance.
+The suite trains small models in a temporary folder and calls the real API. It checks target leakage, training-only encoding, interval coverage, that SHAP contributions add up to the prediction, CSV handling, and the calculators against hand-worked values. The browser walkthrough is described in the [technical notes](docs/TECHNICAL_NOTES.md#browser-walkthrough). GitHub Actions runs all of it on every change.
 
-The emphasis is on understanding, reproducing and improving the engineering decisions, not treating code or evaluation metrics as automatically correct.
+## Limitations
+
+- No real housing dataset is included, and accuracy on real markets has not been measured.
+- The 80% interval is an average over similar properties. It is not a guarantee for one home, and it does not hold for places or sizes unlike the training data.
+- SHAP shows what moved the model's estimate, not what causes prices.
+- Rent-versus-buy, growth and investment figures come from assumptions you can edit, not from a trained forecast.
+- There is no login or rate limiting. Run it locally; add both before putting it on the public internet.
 
 ## License
 
-Original project code is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
+Original project code is available under the [MIT License](LICENSE). Bundled Chart.js, its annotation plugin and the Inter and Space Grotesk fonts keep their own licenses, stored next to the files.

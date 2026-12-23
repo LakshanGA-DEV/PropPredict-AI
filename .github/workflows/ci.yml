@@ -2,29 +2,79 @@ name: PropPredict CI
 on:
   push:
     branches: [main]
-    paths: ['*.py', 'requirements.txt', 'tests/**', 'index.html', '.github/workflows/ci.yml']
   pull_request:
-    paths: ['*.py', 'requirements.txt', 'tests/**', 'index.html', '.github/workflows/ci.yml']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
 jobs:
-  regression:
+  tests:
+    name: Tests (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      OPENBLAS_NUM_THREADS: '1'
-      OMP_NUM_THREADS: '1'
-      MKL_NUM_THREADS: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.13']
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
           cache: pip
-      - run: python -m pip install -r requirements.txt
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
       - run: python -m pip check
-      - run: python -m compileall -q api.py feature_engineering.py model_india.py model_usa.py tests
+      - run: ruff check .
       - run: python -m unittest discover -s tests -v
+
+  frontend:
+    name: Stylesheet is up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check static/app.js
+      - run: npx --yes tailwindcss@3.4.17 -i static/src/input.css -o static/styles.css --minify
+      - run: git diff --exit-code static/styles.css
+
+  browser:
+    name: Browser walkthrough
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PROPPREDICT_QUICK_TRAIN: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: Start the app with small synthetic models
+        run: |
+          python -m uvicorn api:app --port 8000 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then exit 0; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+      - run: python tests/browser_smoke.py

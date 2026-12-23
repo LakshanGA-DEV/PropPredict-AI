@@ -1,11 +1,9 @@
-# Visual evidence
+# Demo media
 
-The real application screenshots and short WebM recording are produced by the **PropPredict visual evidence** workflow in [Actions](https://github.com/LakshanGA-DEV/PropPredict-AI/actions). It requires a manual `RUN` approval, uses newly generated synthetic models, and publishes assets only after the browser checks pass. Until the workflow succeeds, no screenshots or video are claimed as published.
+- `dashboard.png`: the start page
+- `prediction.png`: an estimate from the synthetic India model
+- `demo.webm`: browser recording of the same steps
 
-Expected outputs:
+All values come from synthetic data. No real property records are used.
 
-- `dashboard.png` — actual dashboard
-- `prediction.png` — synthetic property estimate
-- `demo.webm` — real browser recording
-
-No real property records or personal information are used.
+To capture them again, start the app without real CSVs and run `python scripts/capture_demo.py`. The **Demo screenshots** workflow does the same and offers the files as a download.
