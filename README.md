@@ -94,7 +94,7 @@ The regression suite checks target leakage, training-only encoding, consistent i
 
 The interval targets approximately 80% marginal coverage under suitable calibration assumptions; it is not a guarantee for an individual property. SHAP explains the XGBoost component, not the entire stacked ensemble. Synthetic demonstrations are not evidence of real-world predictive performance.
 
-I used AI-assisted development during this project. The emphasis is on understanding, reproducing and improving the engineering decisions, not treating generated code or evaluation metrics as automatically correct.
+The emphasis is on understanding, reproducing and improving the engineering decisions, not treating code or evaluation metrics as automatically correct.
 
 ## License
 
