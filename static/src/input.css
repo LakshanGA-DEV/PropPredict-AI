@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url('fonts/inter-latin-ext-400-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url('fonts/inter-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url('fonts/inter-latin-ext-600-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url('fonts/inter-latin-600-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: 'Space Grotesk'; font-weight: 500; font-display: swap; src: url('fonts/space-grotesk-latin-ext-500-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: 'Space Grotesk'; font-weight: 500; font-display: swap; src: url('fonts/space-grotesk-latin-500-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: 'Space Grotesk'; font-weight: 700; font-display: swap; src: url('fonts/space-grotesk-latin-ext-700-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: 'Space Grotesk'; font-weight: 700; font-display: swap; src: url('fonts/space-grotesk-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+
+body { background: linear-gradient(135deg, #0A0E27, #151a3d, #2d1b4e); color: white; min-height: 100vh; overflow-x: hidden; }
+.glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.1); border-radius: 1rem; }
+.step-panel { display: none; animation: slideIn 0.4s ease-out forwards; }
+.step-panel.active { display: block; }
+@keyframes slideIn { from { opacity:0; transform:translateX(30px); } to { opacity:1; transform:translateX(0); } }
+.floating-house { animation: float 4s ease-in-out infinite; }
+@keyframes float { 0%{transform:translateY(0px) rotate(0deg);} 50%{transform:translateY(-15px) rotate(2deg);} 100%{transform:translateY(0px) rotate(0deg);} }
+.gauge-wrapper { width:200px; height:100px; position:relative; overflow:hidden; margin:0 auto; }
+.gauge-background { width:200px; height:200px; background:conic-gradient(from 270deg,#EF4444 0deg,#F59E0B 45deg,#4CC9F0 135deg,#10B981 180deg,transparent 180deg); border-radius:50%; position:absolute; top:0; left:0; }
+.gauge-center { width:160px; height:160px; background:#0A0E27; border-radius:50%; position:absolute; top:20px; left:20px; }
+.gauge-needle { width:4px; height:100px; background:white; position:absolute; top:100px; left:98px; transform-origin:top center; transform:rotate(90deg); transition:transform 1s cubic-bezier(0.4,0,0.2,1); z-index:10; border-radius:2px; }
+@keyframes pulse-border { 0%,100%{border-color:rgba(76,201,240,0.2);} 50%{border-color:rgba(76,201,240,0.7);} }
+.live-loading { animation: pulse-border 1s ease-in-out infinite; }
+
+:focus-visible { outline: 2px solid #4CC9F0; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+}

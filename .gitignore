@@ -48,3 +48,10 @@ supabase/.temp/
 *.sqlite
 *.sqlite3
 *.dmg
+
+# Interrupted training and optional front-end tooling
+*.partial
+node_modules/
+package-lock.json
+.ruff_cache/
+docs/media/_recording/

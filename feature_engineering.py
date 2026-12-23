@@ -3,6 +3,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from catboost import CatBoostRegressor
+from sklearn.base import BaseEstimator, RegressorMixin
 from sklearn.model_selection import KFold
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -17,29 +19,82 @@ US_REQUIRED = ('price', 'area', 'lot_area', 'bedrooms', 'bathrooms', 'year_built
                'bsmt_total_sqft', 'bsmt_finished_sqft', 'hvac_age')
 
 
-def calibrated_interval(point, q10, q90, adjustment=0.0):
-    """Intervals contain the point estimate; optional conformal additive correction.
+MISSING = '__missing__'
+GLOBAL_MEAN = '__global_mean__'
+CITY_ALIASES = {'bangalore': 'bengaluru', 'bombay': 'mumbai', 'new delhi': 'delhi',
+                'madras': 'chennai', 'calcutta': 'kolkata', 'poona': 'pune',
+                'gurgaon': 'gurugram'}
+TIER1_BUILDERS = ('dlf', 'godrej', 'prestige', 'sobha', 'lodha', 'oberoi', 'macrotech')
+VASTU_SCORES = {'east': 10, 'north-east': 10, 'north': 9, 'west': 7, 'south-east': 6,
+                'north-west': 6, 'south': 5, 'south-west': 4}
 
-    The coverage level depends on how the adjustment was calibrated and on the
-    similarity of future data to the held-out calibration population.
+
+def category_key(column, value):
+    """Canonical category label, shared by training and inference.
+
+    Without this, 'mumbai' or a ZIP read from CSV as 90210.0 silently misses the
+    training category and falls back to the overall average.
     """
-    p = np.maximum(0, np.asarray(point, dtype=float))
-    lower = np.maximum(0, np.asarray(q10, dtype=float))
-    upper = np.maximum(0, np.asarray(q90, dtype=float))
-    amount = float(adjustment)
-    if not np.isfinite(amount) or amount < 0:
-        raise ValueError('Calibration adjustment must be a finite nonnegative number')
-    if not all(np.all(np.isfinite(a)) for a in (p, lower, upper)):
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return MISSING
+    text = ' '.join(str(value).split()).casefold()
+    if not text:
+        return MISSING
+    if column == 'zipcode':
+        # 90210, 90210.0, "02139", 2139 and "02139-1234" -> five digits.
+        return text.split('-')[0].split('.')[0].zfill(5)
+    if column == 'city':
+        return CITY_ALIASES.get(text, text)
+    if column == 'facing':
+        return text.replace(' ', '-')
+    return text
+
+
+def _keys(series, column):
+    return series.map(lambda value: category_key(column, value)).astype(str)
+
+
+def conformal_adjustment(actual_log, point_log, q10_log, q90_log, coverage=0.80):
+    """Split-conformal correction for the interval that price_interval() displays.
+
+    Works on the log-price scale, so the correction is a percentage of the price
+    and not a fixed amount of money. It can be negative when the raw quantile
+    band is already wider than needed. Pass calibration rows only.
+    """
+    y, p, lo, hi = (np.asarray(a, dtype=float) for a in (actual_log, point_log, q10_log, q90_log))
+    if len(y) == 0:
+        raise ValueError('Conformal calibration needs at least one row')
+    # Smallest adjustment for which each calibration row falls in its interval.
+    scores = np.sort(np.where(y >= p, y - hi, lo - y))
+    rank = min(len(scores), int(np.ceil((len(scores) + 1) * coverage)))
+    return float(scores[rank - 1])
+
+
+def price_interval(point_log, q10_log, q90_log, adjustment=0.0):
+    """Convert log-scale predictions to price bounds that contain the estimate.
+
+    Coverage depends on how similar future data is to the calibration rows.
+    """
+    p, lo, hi = (np.asarray(a, dtype=float) for a in (point_log, q10_log, q90_log))
+    if not np.isfinite(adjustment):
+        raise ValueError('Calibration adjustment must be finite')
+    if not all(np.all(np.isfinite(a)) for a in (p, lo, hi)):
         raise ValueError('Non-finite prediction or interval bounds')
-    return (np.maximum(0, np.minimum.reduce([p, lower, upper]) - amount),
-            np.maximum.reduce([p, lower, upper]) + amount)
+    return (np.maximum(0, np.expm1(np.minimum(lo - adjustment, p))),
+            np.maximum(0, np.expm1(np.maximum(hi + adjustment, p))))
 
 
-def apply_target_encoding(df, cat_cols, target_col='price', n_folds=5):
+def _smoothed_means(keys, target, prior, smoothing):
+    stats = target.groupby(keys).agg(['sum', 'count'])
+    return (stats['sum'] + smoothing * prior) / (stats['count'] + smoothing)
+
+
+def apply_target_encoding(df, cat_cols, target_col='price', n_folds=5, smoothing=10.0):
     """Return out-of-fold category features and full *training-only* inference map.
 
     Call ONLY on the training split. Labels must never enter the holdout split's map.
-    Encoded scale is log1p(price), matching the regression target.
+    Encoded scale is log1p(price), matching the regression target. Rare categories
+    are pulled towards the overall mean so a ZIP with one sale is not trusted blindly.
     """
     if target_col not in df:
         raise ValueError(f'Missing training target {target_col}')
@@ -51,17 +106,16 @@ def apply_target_encoding(df, cat_cols, target_col='price', n_folds=5):
     for col in cat_cols:
         if col not in result:
             continue
-        values = result[col].fillna('__missing__').astype(str)
+        keys = _keys(result[col], col)
         encoded = np.empty(len(result), dtype=float)
         kf = KFold(n_splits=min(n_folds, len(result)), shuffle=True, random_state=42)
         for train_idx, val_idx in kf.split(result):
-            means = pd.DataFrame({'category': values.iloc[train_idx],
-                                  'target': y.iloc[train_idx]}).groupby('category')['target'].mean()
-            fold_prior = float(y.iloc[train_idx].mean())
-            encoded[val_idx] = values.iloc[val_idx].map(means).fillna(fold_prior).to_numpy()
+            prior = float(y.iloc[train_idx].mean())
+            means = _smoothed_means(keys.iloc[train_idx], y.iloc[train_idx], prior, smoothing)
+            encoded[val_idx] = keys.iloc[val_idx].map(means).fillna(prior).to_numpy()
         result[f'{col}_encoded'] = encoded
-        mapping = pd.DataFrame({'category': values, 'target': y}).groupby('category')['target'].mean().to_dict()
-        mapping['__global_mean__'] = float(y.mean())
+        mapping = _smoothed_means(keys, y, float(y.mean()), smoothing).to_dict()
+        mapping[GLOBAL_MEAN] = float(y.mean())
         maps[col] = mapping
         result = result.drop(columns=[col])
     return result, maps
@@ -72,9 +126,9 @@ def apply_encoding_map(df, encoding_map):
     result = df.copy()
     for col, mapping in encoding_map.items():
         if col not in result:
-            result[col] = '__missing__'
-        values = result[col].fillna('__missing__').astype(str)
-        result[f'{col}_encoded'] = values.map(mapping).fillna(mapping['__global_mean__']).astype(float)
+            result[col] = MISSING
+        keys = _keys(result[col], col)
+        result[f'{col}_encoded'] = keys.map(mapping).fillna(mapping[GLOBAL_MEAN]).astype(float)
         result = result.drop(columns=[col])
     return result
 
@@ -96,25 +150,19 @@ def _drop_targets(df):
 
 def engineer_india_features(df):
     df = _drop_targets(df.copy())
-    vastu = {'East': 10, 'North-East': 10, 'North': 9, 'West': 7,
-             'South-East': 6, 'North-West': 6, 'South': 5, 'South-West': 4}
     if 'facing' in df:
-        df['vastu_score'] = df['facing'].map(vastu).fillna(5)
+        df['vastu_score'] = _keys(df['facing'], 'facing').map(VASTU_SCORES).fillna(5)
     distances = ['dist_metro', 'dist_bus', 'dist_railway', 'dist_highway']
     if all(c in df for c in distances):
         df['connectivity_index'] = 1 / (df[distances].sum(axis=1).clip(lower=0) + 0.1)
     if 'builder' in df:
-        tier1 = ('DLF', 'Godrej', 'Prestige', 'Sobha', 'Lodha', 'Oberoi', 'Macrotech')
-        df['builder_score'] = np.where(df['builder'].isin(tier1), 3,
-                                       np.where(df['builder'].notna(), 2, 1))
-    if 'rera_approved' in df:
-        df['rera_multiplier'] = np.where(df['rera_approved'] == 1, 1.05, 1.0)
+        builder = _keys(df['builder'], 'builder')
+        df['builder_score'] = np.where(builder.isin(TIER1_BUILDERS), 3,
+                                       np.where(builder.isin([MISSING, 'unknown']), 1, 2))
     if {'floor', 'total_floors'}.issubset(df):
         ratio = df['floor'] / df['total_floors'].clip(lower=1)
         df['floor_premium_idx'] = np.where(df['floor'] == 0, 0.95,
                                            np.where(ratio > 0.9, 1.10, 1.05))
-    if 'city' in df:
-        df['monsoon_risk'] = np.where(df['city'].isin(['Mumbai', 'Chennai']), 0.8, 1.0)
     if 'dist_school' in df:
         df['school_zone_score'] = np.where(df['dist_school'] <= 2, 1.2, 1.0)
     if 'dist_it_park' in df:
@@ -127,8 +175,6 @@ def engineer_india_features(df):
 
 def engineer_us_features(df):
     df = _drop_targets(df.copy())
-    if 'school_rating' in df:
-        df['school_multiplier'] = df['school_rating'] / 10
     scores = ['walk_score', 'transit_score', 'bike_score']
     if all(c in df for c in scores):
         df['livability_index'] = df[scores].mean(axis=1)
@@ -137,8 +183,6 @@ def engineer_us_features(df):
     if {'year_built', 'year_remodeled'}.issubset(df):
         df['renovation_gap'] = df['year_remodeled'] - df['year_built']
         df['renovation_potential'] = (df['renovation_gap'] == 0).astype(int)
-    if 'commute_time' in df:
-        df['commute_cost_idx'] = df['commute_time'] * 3.5
     if {'lot_area', 'area'}.issubset(df):
         # A batch/zipcode median is not stable for single-row inference.
         df['lot_to_home_ratio'] = df['lot_area'] / df['area'].clip(lower=1)
@@ -162,8 +206,12 @@ def _load_csv(path, required, rename_map, defaults, lower_price, upper_price):
         raise ValueError(f'{path.name} is missing required columns: {", ".join(missing)}')
     for col in required:
         df[col] = pd.to_numeric(df[col], errors='coerce')
-    df = df.dropna(subset=required).copy()
+    loaded = len(df)
+    df = df.dropna(subset=list(required)).copy()
     df = df.loc[df['price'].between(lower_price, upper_price) & (df['area'] > 0)].copy()
+    if len(df) < loaded:
+        print(f'{path.name}: skipped {loaded - len(df)} of {loaded} rows '
+              '(missing required values or price outside the accepted range)')
     if len(df) < 30:
         raise ValueError(f'{path.name} contains fewer than 30 valid rows; cannot train')
     return df.reset_index(drop=True)
@@ -205,8 +253,10 @@ def _generate_mock_india_data(n_samples=5000):
     city = rng.choice(['Mumbai', 'Bengaluru', 'Delhi', 'Pune'], n_samples)
     bdr = rng.integers(1, 5, n_samples)
     age = rng.integers(0, 50, n_samples)
-    base_per_sqft = pd.Series(city).map({'Mumbai': 17000, 'Bengaluru': 7500, 'Delhi': 10000, 'Pune': 6800}).to_numpy()
-    price = np.maximum(1_000_000, area * base_per_sqft * (1 + 0.05 * bdr) * np.exp(-age / 150) * rng.lognormal(0, 0.13, n_samples))
+    base_per_sqft = pd.Series(city).map({'Mumbai': 17000, 'Bengaluru': 7500,
+                                         'Delhi': 10000, 'Pune': 6800}).to_numpy()
+    price = np.maximum(1_000_000, area * base_per_sqft * (1 + 0.05 * bdr) * np.exp(-age / 150)
+                       * rng.lognormal(0, 0.13, n_samples))
     total_floors = rng.integers(5, 30, n_samples)
     return pd.DataFrame({
         'city': city, 'area': area, 'bedrooms': bdr,
@@ -229,7 +279,8 @@ def _generate_mock_us_data(n_samples=5000):
     geo = pd.Series(zipcodes).map({90210: 600, 10001: 900, 78701: 270, 33101: 380, 98101: 470}).to_numpy()
     year_built = rng.integers(1950, 2023, n_samples)
     basement_total = rng.uniform(0, 1500, n_samples)
-    price = np.maximum(50_000, area * geo * np.exp(-(2026 - year_built) / 200) * rng.lognormal(0, .18, n_samples))
+    price = np.maximum(50_000, area * geo * np.exp(-(2026 - year_built) / 200)
+                       * rng.lognormal(0, .18, n_samples))
     return pd.DataFrame({
         'zipcode': zipcodes, 'area': area, 'lot_area': rng.uniform(2000, 15000, n_samples),
         'bedrooms': rng.integers(2, 6, n_samples), 'bathrooms': rng.integers(1, 5, n_samples),
@@ -248,10 +299,6 @@ def _generate_mock_us_data(n_samples=5000):
 
 # CatBoost 1.2.x doesn't expose the scikit-learn 1.8 estimator tags when used
 # directly within StackingRegressor; this small adapter supplies sklearn tags.
-from sklearn.base import BaseEstimator, RegressorMixin
-from catboost import CatBoostRegressor
-
-
 class CatBoostAdapter(RegressorMixin, BaseEstimator):
     def __init__(self, iterations=200, learning_rate=.05, verbose=False,
                  random_state=42, thread_count=1):
@@ -265,7 +312,7 @@ class CatBoostAdapter(RegressorMixin, BaseEstimator):
         self.model_ = CatBoostRegressor(
             iterations=self.iterations, learning_rate=self.learning_rate,
             verbose=self.verbose, random_state=self.random_state,
-            thread_count=self.thread_count)
+            thread_count=self.thread_count, allow_writing_files=False)
         self.model_.fit(X, y)
         return self
 
