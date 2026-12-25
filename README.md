@@ -8,6 +8,8 @@ The project combines a FastAPI service, region-specific feature engineering, sta
 
 > **Scope:** this is a learning prototype. The default training data is synthetic, so the results below say nothing about real-market accuracy. It is not an appraisal.
 
+**[See it in action](#demo)**: screenshots and a short recording.
+
 ## What it does
 
 - Estimates property prices for India and the US from region-specific inputs.
