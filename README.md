@@ -90,6 +90,8 @@ python -m pip install -r requirements.txt
 python -m uvicorn api:app
 ```
 
+To install the exact versions the tests pass with on Python 3.12, use `python -m pip install -r requirements-lock.txt` (or `requirements-dev-lock.txt` for the test tools too).
+
 Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) for the dashboard or [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for the API. The first start trains both models, then saves them for later starts. For a quick look with small models, use `PROPPREDICT_QUICK_TRAIN=1 python -m uvicorn api:app` instead (macOS and Linux).
 
 Everything the page needs is in the repository, so the dashboard works without internet access.
