@@ -10,6 +10,19 @@ The project combines a FastAPI service, region-specific feature engineering, sta
 
 **[See it in action](#demo)**: screenshots and a short recording.
 
+## Landing page
+
+Open `/static/landing.html` in the running app. Everything on it moves and can be tried out.
+
+![PropPredict AI landing page](docs/media/landing-page.webp)
+
+<details>
+<summary>On a phone</summary>
+
+<img src="docs/media/landing-page-phone.webp" alt="PropPredict AI landing page on a phone" width="300">
+
+</details>
+
 ## What it does
 
 - Estimates property prices for India and the US from region-specific inputs.

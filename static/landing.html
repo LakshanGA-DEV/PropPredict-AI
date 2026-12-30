@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>PropPredict-AI — A price, with its uncertainty</title>
+<link rel="stylesheet" href="landing.css">
+</head>
+<body>
+<div class="wrap">
+
+  <nav aria-label="Main">
+    <a class="wordmark" href="#top">PropPredict<em>—AI</em></a>
+    <div class="nav-links">
+      <a href="#demo">Demo</a>
+      <a href="#features">Features</a>
+      <a href="#model">Model</a>
+      <a href="#scope">Scope</a>
+    </div>
+    <a class="pill" href="/">Open the app →</a>
+  </nav>
+
+  <header class="hero" id="top">
+    <div class="hero-meta">
+      <span>House-price estimation · <b>India + US</b></span>
+      <span>Stacked ensemble · Conformal intervals</span>
+      <span>Sheet 01 / Elevation</span>
+    </div>
+    <h1>A price,<br>with its<br><span class="serif">uncertainty.</span></h1>
+    <div class="hero-sub">
+      <p>Most price predictors hand you one number and walk away. PropPredict-AI hands you a number, an <strong>80% calibrated interval</strong> around it, and a <strong>SHAP breakdown</strong> of what pushed it up or down — for homes in <strong>India and the US</strong>, each with its own region-aware features.</p>
+      <div class="hero-cta">
+        <a class="pill" href="#demo">Move the sliders</a>
+        <a class="pill ghost" href="#features">See what it does</a>
+      </div>
+    </div>
+
+    <!-- ============ LIVE DEMO ============ -->
+    <section class="demo" id="demo" aria-label="Interactive illustrative demo">
+      <div class="demo-head">
+        <div class="demo-title">Live sketch — <span>synthetic / illustrative</span></div>
+        <div class="market-toggle" role="group" aria-label="Choose market">
+          <button type="button" id="btn-in" aria-pressed="true">India ₹</button>
+          <button type="button" id="btn-us" aria-pressed="false">US $</button>
+        </div>
+      </div>
+
+      <canvas id="skyline" role="img" aria-label="Animated skyline with the estimate interval band drawn above it"></canvas>
+
+      <div class="demo-body">
+        <div>
+          <div class="readout-label" id="est-label">Illustrative estimate · India</div>
+          <div class="estimate" id="estimate">—</div>
+          <div class="interval-line" id="interval-line">—</div>
+          <div class="ood" id="ood" role="status"></div>
+          <div class="coverage-note" id="coverage-note"></div>
+        </div>
+
+        <div>
+          <div class="controls">
+            <div class="control">
+              <label for="area">Built-up area <output id="area-out" for="area"></output></label>
+              <input type="range" id="area" min="600" max="4000" step="50" value="1500">
+            </div>
+            <div class="control">
+              <label for="loc">Location score <output id="loc-out" for="loc"></output></label>
+              <input type="range" id="loc" min="1" max="10" step="1" value="7">
+            </div>
+            <div class="control">
+              <label for="age">Age of home <output id="age-out" for="age"></output></label>
+              <input type="range" id="age" min="0" max="40" step="1" value="8">
+            </div>
+          </div>
+
+          <div class="shap">
+            <h3>Why this number — SHAP-style effects</h3>
+            <p>Each input's % effect versus a typical home in this market. Terracotta pushes the price up, blueprint pulls it down.</p>
+            <div class="shap-row"><span>Area</span><div class="shap-track"><div class="shap-bar" id="bar-area"></div></div><span class="shap-val" id="val-area">—</span></div>
+            <div class="shap-row"><span>Location</span><div class="shap-track"><div class="shap-bar" id="bar-loc"></div></div><span class="shap-val" id="val-loc">—</span></div>
+            <div class="shap-row"><span>Age</span><div class="shap-track"><div class="shap-bar" id="bar-age"></div></div><span class="shap-val" id="val-age">—</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="demo-foot">This sketch computes a simplified stand-in formula in your browser so you can feel how the interval breathes. It is not the trained model, not an appraisal, and not a valuation of any real property.</div>
+    </section>
+  </header>
+
+  <div class="ticker" aria-hidden="true"><div class="ticker-inner" id="ticker"></div></div>
+
+  <section class="manifesto reveal">
+    <p><span class="dim">A point estimate is a guess wearing a suit.</span> An <span class="serif">interval</span> is an honest answer.</p>
+  </section>
+
+  <!-- ============ FEATURES ============ -->
+  <section id="features">
+    <div class="section-head reveal">
+      <h2>What it does</h2>
+      <span>Tap a row to open the drawing</span>
+    </div>
+    <div id="feature-list"></div>
+  </section>
+
+  <!-- ============ PIPELINE ============ -->
+  <section class="pipeline" id="model">
+    <div class="section-head reveal">
+      <h2>Under the slab</h2>
+      <span>Stacked ensemble → calibrated interval</span>
+    </div>
+    <div class="pipe-grid reveal">
+      <div class="pipe-step">
+        <div class="step-no">STEP 01</div>
+        <h3>Five base learners</h3>
+        <p>XGBoost, LightGBM, CatBoost, Random Forest and Ridge each price the home their own way — trees for the kinks, a linear model for the trend.</p>
+        <span class="arrow">→</span>
+      </div>
+      <div class="pipe-step">
+        <div class="step-no">STEP 02</div>
+        <h3>Stacked, not averaged</h3>
+        <p>A meta-learner weighs the five opinions per market, so the ensemble trusts whichever model has earned it on that kind of home.</p>
+        <span class="arrow">→</span>
+      </div>
+      <div class="pipe-step">
+        <div class="step-no">STEP 03</div>
+        <h3>Quantile + conformal</h3>
+        <p>Quantile models sketch the spread; conformal calibration then corrects it so the 80% interval actually contains the truth about 80% of the time.</p>
+        <span class="arrow">→</span>
+      </div>
+      <div class="pipe-step">
+        <div class="step-no">STEP 04</div>
+        <h3>Served via FastAPI</h3>
+        <p>Estimate, interval, SHAP effects and out-of-distribution flags come back from one FastAPI service — ready for a UI, a CSV batch, or another app.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STATS ============ -->
+  <section class="stats">
+    <div class="section-head reveal">
+      <h2>Measured, honestly</h2>
+      <span>Synthetic validation only</span>
+    </div>
+    <div class="stats-grid reveal">
+      <div class="stat">
+        <div class="num">5,000</div>
+        <div class="cap">Synthetic rows generated per market — India and US each get their own dataset and features.</div>
+      </div>
+      <div class="stat">
+        <div class="num">82.4<em>%</em></div>
+        <div class="cap">Interval coverage on synthetic India data — how often the true synthetic price landed inside the 80% band.</div>
+      </div>
+      <div class="stat">
+        <div class="num">79.7<em>%</em></div>
+        <div class="cap">Interval coverage on synthetic US data, against the same 80% target.</div>
+      </div>
+      <div class="stat">
+        <div class="num">80<em>%</em></div>
+        <div class="cap">The calibration target. Close to it on synthetic data is the point — not a promise about real listings.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SCOPE ============ -->
+  <section class="scope" id="scope">
+    <div class="section-head reveal">
+      <h2>Honest scope</h2>
+      <span>Read before you quote a number</span>
+    </div>
+    <div class="scope-grid reveal">
+      <h3>Built to show its working — <span class="serif">including</span> where it stops.</h3>
+      <ul class="scope-list">
+        <li><span class="mark">01</span><span><strong>Trained on synthetic data.</strong> 5,000 generated rows per market. The coverage figures above describe that synthetic world, not the real housing market.</span></li>
+        <li><span class="mark">02</span><span><strong>Not an appraisal.</strong> It knows nothing about a specific home's condition, legal title, view, or the street it sits on. A registered valuer still wins.</span></li>
+        <li><span class="mark">03</span><span><strong>Intervals are the product.</strong> When an input is outside the training range, the answer says so with a warning instead of pretending precision.</span></li>
+        <li><span class="mark">04</span><span><strong>A starting point for questions.</strong> Use it to sanity-check an asking price, compare two homes, or run rent-vs-buy scenarios — then go look at the actual house.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ CTA ============ -->
+  <section class="cta reveal">
+    <h2>Price it.<br><span class="serif">Question it.</span></h2>
+    <div class="cta-row">
+      <a class="pill" href="#demo">Back to the demo ↑</a>
+      <a class="pill ghost" href="#model">How the model works</a>
+      <p>India ₹ · US $<br>Estimate + 80% interval + SHAP, every time.</p>
+    </div>
+  </section>
+
+  <footer>
+    <div class="foot-meta">
+      <span>PropPredict-AI</span>
+      <span>Stacked ensemble · Conformal intervals · FastAPI</span>
+      <span>Synthetic-data prototype — not an appraisal</span>
+    </div>
+    <div class="foot-word" aria-hidden="true">PropPredict<em>—AI</em></div>
+  </footer>
+</div>
+
+<script src="landing.js"></script>
+</body>
+</html>
