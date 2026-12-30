@@ -36,6 +36,24 @@ jobs:
       - run: ruff check .
       - run: python -m unittest discover -s tests -v
 
+  locked:
+    name: Tests with the pinned versions (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev-lock.txt
+      - run: python -m pip check
+      - run: ruff check .
+      - run: python -m unittest discover -s tests -v
+
   frontend:
     name: Stylesheet is up to date
     runs-on: ubuntu-latest
